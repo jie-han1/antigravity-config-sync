@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="agySyncGrad" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="100" height="100" rx="24" fill="url(#agySyncGrad)"/>
+  <path d="M40 62C40 48.745 50.745 38 64 38C73.963 38 82.512 44.069 86.153 52.712" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+  <path d="M77 54L88 56L90 45" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M88 66C88 79.255 77.255 90 64 90C54.037 90 45.488 83.931 41.847 75.288" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+  <path d="M51 74L40 72L38 83" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="64" cy="64" r="7" fill="#FFFFFF"/>
+</svg>

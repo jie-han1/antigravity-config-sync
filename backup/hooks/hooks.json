@@ -1,0 +1,12 @@
+{
+  "zh-conversation-title-enforcer": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "{{AGY_PYTHON}} {{AGY_HOME}}/.local/bin/ensure-zh-title-hook.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

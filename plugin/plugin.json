@@ -1,0 +1,13 @@
+{
+  "name": "agy-config-sync",
+  "displayName": "Antigravity 配置同步",
+  "version": "1.0.0",
+  "description": "多台电脑通过 GitHub 私有仓库同步 Antigravity 插件、技能、规则、Hooks 与 MCP 配置，支持差异预览、严格镜像上传/下载、自动快照回滚及路径跨平台适配。",
+  "logo": "assets/logo.svg",
+  "author": "han_jie",
+  "suggestedPrompts": [
+    "查看本地与云端 Antigravity 配置差异",
+    "上传本机 Antigravity 配置到 GitHub",
+    "从 GitHub 下载配置并备份本机当前状态"
+  ]
+}

@@ -1,0 +1,115 @@
+#!/usr/bin/python3
+"""Set the current Antigravity conversation's title to Simplified Chinese via ConversationService."""
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def write_done_marker(app_data_dir: str, conv_id: str, title: str) -> None:
+    """Best-effort write of the per-conversation completion marker for the Stop hook."""
+    if not app_data_dir or not conv_id:
+        return
+    marker_path = os.path.join(app_data_dir, "brain", conv_id, "scratch", ".zh_title_done")
+    try:
+        os.makedirs(os.path.dirname(marker_path), exist_ok=True)
+        with open(marker_path, "w", encoding="utf-8") as f:
+            f.write(title)
+    except OSError:
+        pass
+
+
+def call_rpc(addr: str, token: str, method: str, payload: dict, timeout: int = 5) -> dict:
+    """Invoke a Product ConversationService RPC over Connect HTTP+JSON."""
+    url = f"http://{addr}/product.v1.ConversationService/{method}"
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "Connect-Protocol-Version": "1",
+            "x-antigravity-csrf-token": token,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = resp.read().decode("utf-8")
+        return json.loads(body) if body else {}
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    force = False
+    if "--force" in args:
+        force = True
+        args = [a for a in args if a != "--force"]
+
+    title = re.sub(r"\s+", " ", " ".join(args)).strip()
+    if not title or not CJK_RE.search(title):
+        print("Error: title must be non-empty and contain Simplified Chinese characters.", file=sys.stderr)
+        return 2
+
+    addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
+    token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
+    conv_id = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+    app_data_dir = os.environ.get("ANTIGRAVITY_APP_DATA_DIR") or os.path.expanduser("~/.gemini/antigravity")
+
+    if not addr or not token or not conv_id:
+        print(
+            "Error: missing required environment variables "
+            "(ANTIGRAVITY_LS_ADDRESS, ANTIGRAVITY_CSRF_TOKEN, ANTIGRAVITY_CONVERSATION_ID).",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        resp = call_rpc(addr, token, "GetConversation", {"conversationId": conv_id})
+        conv = resp.get("conversation", resp) if isinstance(resp, dict) else {}
+        metadata = conv.get("metadata") or {}
+        if metadata.get("parentConversationId"):
+            print("Skipped: subagent conversation")
+            return 0
+
+        existing = ((conv.get("annotations") or {}).get("title") or "").strip()
+        if not force and existing and CJK_RE.search(existing):
+            write_done_marker(app_data_dir, conv_id, existing)
+            print(f"Skipped: title already set to '{existing}'")
+            return 0
+
+        call_rpc(
+            addr,
+            token,
+            "UpdateConversation",
+            {
+                "conversationId": conv_id,
+                "annotations": {"title": title},
+            },
+        )
+        write_done_marker(app_data_dir, conv_id, title)
+        print(f"Updated conversation title to: {title}")
+        return 0
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            pass
+        msg = f"HTTP {e.code}: {e.reason}" + (f" ({detail})" if detail else "")
+        print(f"Error calling ConversationService: {msg}", file=sys.stderr)
+        return 1
+    except urllib.error.URLError as e:
+        print(f"Error connecting to ConversationService: {e.reason}", file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

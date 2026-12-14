@@ -1,0 +1,12 @@
+{
+  "name": "teambition-plan-hub",
+  "displayName": "Teambition 计划联动",
+  "version": "1.0.0",
+  "description": "对接 Teambition 项目任务：可视化筛选项目与任务，在指定本地项目的 teambitionPlan/ 目录生成与管理研发计划，支持审查执行及人工验收后手动更新任务状态。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Teambition 计划联动面板",
+    "从 Teambition 筛选项目任务并生成计划到当前项目的 teambitionPlan 目录",
+    "查看当前项目 teambitionPlan 目录中的待审查和待验收计划"
+  ]
+}

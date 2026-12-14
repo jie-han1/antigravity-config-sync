@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "excludePlugins": [
+    "agy-config-sync"
+  ],
+  "excludeDirs": [
+    "node_modules",
+    ".git",
+    ".vite",
+    "__pycache__",
+    ".pytest_cache"
+  ],
+  "excludeFiles": [
+    ".DS_Store",
+    "Thumbs.db",
+    ".agy-install.json",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".env.development"
+  ],
+  "excludePatterns": [
+    "*.log",
+    "*.tmp",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    ".env.*"
+  ],
+  "extraExcludePatterns": [],
+  "secretScanAllowPaths": [
+    "plugins/agy-powertools/lib/translator.mjs"
+  ],
+  "postPullSetupPlugins": [
+    "agy-powertools"
+  ],
+  "maxLocalBinFileBytes": 1048576
+}
