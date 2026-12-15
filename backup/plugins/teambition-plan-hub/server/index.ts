@@ -21,7 +21,7 @@ import type {
   TeambitionTask,
 } from "./types.js"
 
-const APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v14.html"
+const APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v15.html"
 
 /**
  * 判断指定路径是否存在且为文件夹
@@ -491,6 +491,7 @@ function createServer(): McpServer {
         keyword: z.string().optional(),
         unfinished: z.boolean().optional(),
         assignedToMe: z.boolean().optional(),
+        unassigned: z.boolean().optional(),
         hideExisting: z.boolean().optional(),
         page: z.number().int().min(1).optional(),
         pageSize: z.number().int().min(1).max(50).optional(),
@@ -522,6 +523,7 @@ function createServer(): McpServer {
           keyword: args.keyword,
           unfinished: args.unfinished,
           assignedToMe: args.assignedToMe,
+          unassigned: args.unassigned,
           hideExisting: args.hideExisting,
           excludeTaskIds: Array.from(existingPlanMap.keys()),
           page: args.page,
@@ -1129,7 +1131,7 @@ function buildPlanDraftMarkdown(params: {
     "",
     "## 任务原文与背景",
     `- **Teambition 链接**：${task.taskUrl}`,
-    `- **所属项目**：${task.projectName || "未知"} | **当前状态**：${task.tfsName || "未知"} | **优先级**：${task.priorityName || "普通"} | **执行人**：${task.executorName || "未指派"}`,
+    `- **所属项目**：${task.projectName || "未知"} | **当前状态**：${task.tfsName || "未知"} | **端**：${task.platformName || "未设置"} | **优先级**：${task.priorityName || "普通"} | **执行人**：${task.executorName || "未指派"}`,
     `- **生成范围**：${scopeDesc}`,
     `- **任务描述**：`,
     task.note ? task.note : "（无文字描述）",
@@ -1205,8 +1207,8 @@ function buildMergedPlanDraftMarkdown(params: {
     `- **生成范围**：${scopeDesc}`,
     `- **关联任务数**：${details.length} 条`,
     "",
-    "| 编号 | 任务标题 | 状态 | 优先级 | 执行人 | Teambition 链接 |",
-    "| :--- | :--- | :--- | :--- | :--- | :--- |",
+    "| 编号 | 任务标题 | 端 | 状态 | 优先级 | 执行人 | Teambition 链接 |",
+    "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
   ]
 
   for (const d of details) {
@@ -1214,7 +1216,7 @@ function buildMergedPlanDraftMarkdown(params: {
     const num = t.uniqueId ? `#${t.uniqueId}` : t.id.slice(0, 8)
     const safeContent = t.content.replace(/\|/g, "\\|")
     lines.push(
-      `| ${num} | ${safeContent} | ${t.tfsName || "未知"} | ${t.priorityName || "普通"} | ${t.executorName || "未指派"} | ${t.taskUrl} |`,
+      `| ${num} | ${safeContent} | ${t.platformName || "未设置"} | ${t.tfsName || "未知"} | ${t.priorityName || "普通"} | ${t.executorName || "未指派"} | ${t.taskUrl} |`,
     )
   }
 
@@ -1227,7 +1229,7 @@ function buildMergedPlanDraftMarkdown(params: {
       "",
       `## 任务 ${i + 1}：${numPrefix}${task.content}`,
       `- **Teambition ID**：\`${task.id}\` | **链接**：${task.taskUrl}`,
-      `- **所属项目**：${task.projectName || "未知"} | **当前状态**：${task.tfsName || "未知"} | **优先级**：${task.priorityName || "普通"} | **执行人**：${task.executorName || "未指派"}`,
+      `- **所属项目**：${task.projectName || "未知"} | **当前状态**：${task.tfsName || "未知"} | **端**：${task.platformName || "未设置"} | **优先级**：${task.priorityName || "普通"} | **执行人**：${task.executorName || "未指派"}`,
       "- **任务描述**：",
       task.note ? task.note : "（无文字描述）",
     )

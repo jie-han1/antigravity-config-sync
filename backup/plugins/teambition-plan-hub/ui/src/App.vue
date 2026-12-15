@@ -65,6 +65,8 @@ interface TbTask {
   updated?: string
   dueDate?: string | null
   taskUrl: string
+  platformName?: string
+  platformScope?: "single" | "dual"
   hasLocalPlan?: boolean
   localPlanStatus?: PlanStatus
   localPlanPath?: string
@@ -176,7 +178,8 @@ const selectedTbProjectId = ref("")
 const tbStatuses = ref<TbStatus[]>([])
 const selectedStatusId = ref("")
 const taskKeyword = ref("")
-const assignedToMe = ref(false)
+const assignedToMe = ref(true)
+const includeUnassigned = ref(true)
 const hideExisting = ref(true)
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -211,6 +214,7 @@ const lightboxImage = ref<{ name: string; url: string; dataUrl: string } | null>
 const planModal = ref<{
   open: boolean
   mode: "single" | "dual"
+  scopeAutoHint: string
   groupingMode: "auto" | "merge" | "separate"
   mergedTitle: string
   targetDir: string
@@ -493,6 +497,7 @@ async function queryTasks(targetPage: number = currentPage.value): Promise<void>
       keyword: taskKeyword.value.trim() || undefined,
       unfinished: unfinishedFlag,
       assignedToMe: assignedToMe.value,
+      unassigned: includeUnassigned.value,
       hideExisting: hideExisting.value,
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -771,6 +776,44 @@ async function sendAgentCommand(text: string, target: "current" | "new" = "curre
 }
 
 /**
+ * 根据所选任务的「端」字段自动推导默认需求范围（单端 / 双端）
+ */
+function inferDefaultPlanScope(selectedTasks: TbTask[]): {
+  mode: "single" | "dual"
+  reason: string
+} {
+  const names = selectedTasks
+    .map((t) => t.platformName?.trim())
+    .filter((n): n is string => Boolean(n))
+  const uniqueNames = Array.from(new Set(names))
+
+  if (selectedTasks.some((t) => t.platformScope === "dual")) {
+    return {
+      mode: "dual",
+      reason: `已根据任务「端」字段（${uniqueNames.join(" / ") || "双端"}）自动默认选择「双端」`,
+    }
+  }
+
+  const hasPc = uniqueNames.some((n) => /pc|电脑|桌面|web/i.test(n))
+  const hasMobile = uniqueNames.some((n) => /手机|移动|h5|小程序|app/i.test(n))
+  if (hasPc && hasMobile) {
+    return {
+      mode: "dual",
+      reason: `所选任务同时涉及（${uniqueNames.join(" / ")}），已自动默认选择「双端」`,
+    }
+  }
+
+  if (uniqueNames.length > 0) {
+    return {
+      mode: "single",
+      reason: `已根据任务「端」字段（${uniqueNames.join(" / ")}）自动默认选择「单项目」`,
+    }
+  }
+
+  return { mode: "single", reason: "" }
+}
+
+/**
  * 打开「生成计划配置」弹窗（单项目 / 双端，仅在选定项目 teambitionPlan/ 生成一份计划）
  */
 function openGeneratePlanModal(): void {
@@ -781,10 +824,13 @@ function openGeneratePlanModal(): void {
   const currentDir = selectedLocalProjectPath.value || settings.value.localProjects[0]?.path || ""
   const otherProject =
     settings.value.localProjects.find((p) => p.path !== currentDir) || null
+  const selectedTasks = tasks.value.filter((t) => selectedTaskIds.value.includes(t.id))
+  const inferred = inferDefaultPlanScope(selectedTasks)
 
   planModal.value = {
     open: true,
-    mode: "single",
+    mode: inferred.mode,
+    scopeAutoHint: inferred.reason,
     groupingMode: selectedTaskIds.value.length > 1 ? "auto" : "separate",
     mergedTitle: "",
     targetDir: currentDir,
@@ -1550,7 +1596,7 @@ onBeforeUnmount(() => {
       <div class="hub-brand">
         <span class="hub-status-dot" :class="{ connected: connectionInfo.ok }" />
         <span class="hub-title">Teambition 计划联动</span>
-        <span class="muted">v1.0.14</span>
+        <span class="muted">v1.0.15</span>
         <span v-if="connectionInfo.userName" class="muted">
           ({{ connectionInfo.userName }})
         </span>
@@ -1705,6 +1751,10 @@ onBeforeUnmount(() => {
                 <span>仅看指派给我</span>
               </label>
               <label style="display: flex; align-items: center; gap: 4px; cursor: pointer">
+                <input v-model="includeUnassigned" type="checkbox" @change="queryTasks(1)" />
+                <span>未指定人员</span>
+              </label>
+              <label style="display: flex; align-items: center; gap: 4px; cursor: pointer">
                 <input v-model="hideExisting" type="checkbox" @change="queryTasks(1)" />
                 <span>隐藏已有计划</span>
               </label>
@@ -1797,6 +1847,13 @@ onBeforeUnmount(() => {
                 {{ task.priorityName || "普通" }}
               </span>
               <span class="badge">{{ task.tfsName || "未知状态" }}</span>
+              <span
+                v-if="task.platformName"
+                class="badge"
+                :class="task.platformScope === 'dual' ? 'badge-warning' : 'badge-info'"
+              >
+                端: {{ task.platformName }}
+              </span>
               <span v-if="task.sfcName" class="badge">{{ task.sfcName }}</span>
               <span class="badge">执行人: {{ task.executorName || "未指派" }}</span>
               <span v-if="task.hasLocalPlan" class="badge badge-success">
@@ -2282,6 +2339,7 @@ onBeforeUnmount(() => {
             <div><span class="muted">项目：</span>{{ detailModal.task.projectName || "未知" }}</div>
             <div><span class="muted">类型：</span>{{ detailModal.task.sfcName || "任务" }}</div>
             <div><span class="muted">状态：</span>{{ detailModal.task.tfsName || "未知" }}</div>
+            <div><span class="muted">端：</span>{{ detailModal.task.platformName || "未设置" }}</div>
             <div><span class="muted">优先级：</span>{{ detailModal.task.priorityName || "普通" }}</div>
             <div><span class="muted">执行人：</span>{{ detailModal.task.executorName || "未指派" }}</div>
             <div><span class="muted">创建人：</span>{{ detailModal.task.creatorName || "未知" }}</div>
@@ -2479,6 +2537,7 @@ onBeforeUnmount(() => {
                 class="muted"
               >
                 • <span v-if="t.uniqueId">#{{ t.uniqueId }} </span>{{ t.content }}
+                <span v-if="t.platformName" class="badge" style="margin-left: 4px">{{ t.platformName }}</span>
               </div>
             </div>
             <div class="radio-group">
@@ -2516,6 +2575,9 @@ onBeforeUnmount(() => {
 
           <div class="field">
             <label class="field-label">{{ selectedTaskIds.length > 1 ? "2. 选择需求范围" : "1. 选择需求范围" }}</label>
+            <div v-if="planModal.scopeAutoHint" class="muted">
+              {{ planModal.scopeAutoHint }}
+            </div>
             <div class="radio-group">
               <label class="radio-card" :class="{ active: planModal.mode === 'single' }">
                 <input v-model="planModal.mode" type="radio" value="single" />

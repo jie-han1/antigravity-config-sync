@@ -1,5 +1,6 @@
 import type {
   ConnectionTestResult,
+  PlanScope,
   TaskAttachmentItem,
   TaskCommentItem,
   TeambitionProject,
@@ -140,7 +141,8 @@ export interface QueryTasksParams {
   statusIds?: string[] // 过滤的工作流状态 ID 列表
   keyword?: string // 标题关键词过滤
   unfinished?: boolean // 是否仅看未完成任务
-  assignedToMe?: boolean // 是否仅看指派给当前用户的任务
+  assignedToMe?: boolean // 是否包含指派给当前用户的任务
+  unassigned?: boolean // 是否包含未指定人员的任务
   page?: number // 当前页码（从 1 开始）
   pageSize?: number // 每页条数（默认 5）
   excludeTaskIds?: string[] // 需要排除的本地已存在任务 ID 集合
@@ -182,12 +184,109 @@ function sortTasksByPriorityAndCreated(tasks: TeambitionTask[]): TeambitionTask[
   })
 }
 
+/** 项目「端」自定义字段元数据 */
+interface PlatformFieldMeta {
+  cfId: string
+  choices: Map<string, string>
+}
+
+const PLATFORM_FIELD_CACHE_TTL_MS = 5 * 60 * 1000
+const PLATFORM_VALUE_PATTERN = /^(pc|pc端|电脑端|web|手机|手机端|移动端|h5|小程序|app|双端|两端|全端)$/i
+
+/**
+ * 根据「端」字段文本标签推导需求范围（single 单端 / dual 双端）
+ * @param labels - 端选项文本列表
+ * @returns 推导出的需求范围
+ */
+function inferPlatformScope(labels: string[]): PlanScope | undefined {
+  if (labels.length === 0) return undefined
+  const joined = labels.join(" ").toLowerCase()
+  if (/双端|两端|全端|both|all/.test(joined)) {
+    return "dual"
+  }
+  const hasPc = labels.some((l) => /pc|电脑|桌面|web/i.test(l))
+  const hasMobile = labels.some((l) => /手机|移动|h5|小程序|app/i.test(l))
+  if (hasPc && hasMobile) {
+    return "dual"
+  }
+  return "single"
+}
+
+/**
+ * 从 Teambition 原始任务记录中提取自定义字段「端」文本与默认范围
+ * @param raw - 远端原始任务记录
+ * @param fieldMeta - 项目「端」自定义字段元数据（可选）
+ * @returns 提取出的端展示文本与范围
+ */
+function extractPlatformFromRawTask(
+  raw: Record<string, unknown>,
+  fieldMeta?: PlatformFieldMeta | null,
+): { platformName?: string; platformScope?: PlanScope } {
+  const customfields = Array.isArray(raw.customfields)
+    ? (raw.customfields as Array<Record<string, unknown>>)
+    : Array.isArray(raw.customFields)
+      ? (raw.customFields as Array<Record<string, unknown>>)
+      : []
+
+  const extractLabels = (cf: Record<string, unknown>): string[] => {
+    const rawVals = Array.isArray(cf.value) ? cf.value : cf.value ? [cf.value] : []
+    const labels: string[] = []
+    for (const v of rawVals) {
+      if (typeof v === "string" && v.trim()) {
+        labels.push(fieldMeta?.choices.get(v.trim()) || v.trim())
+      } else if (v && typeof v === "object") {
+        const obj = v as Record<string, unknown>
+        const idStr = typeof obj.id === "string" ? obj.id.trim() : ""
+        const title =
+          (typeof obj.title === "string" && obj.title.trim()) ||
+          (typeof obj.value === "string" && obj.value.trim()) ||
+          (typeof obj.name === "string" && obj.name.trim()) ||
+          (idStr ? fieldMeta?.choices.get(idStr) : "") ||
+          ""
+        if (title) labels.push(title)
+      }
+    }
+    return Array.from(new Set(labels))
+  }
+
+  let matchedLabels: string[] = []
+  if (fieldMeta?.cfId) {
+    const matchedCf = customfields.find((cf) => String(cf.cfId ?? cf.id ?? "") === fieldMeta.cfId)
+    if (matchedCf) {
+      matchedLabels = extractLabels(matchedCf)
+    }
+  }
+
+  // 兜底：若未传字段定义，扫描值符合常见「端」选项枚举的下拉自定义字段
+  if (matchedLabels.length === 0) {
+    for (const cf of customfields) {
+      const labels = extractLabels(cf)
+      if (labels.length > 0 && labels.every((l) => PLATFORM_VALUE_PATTERN.test(l))) {
+        matchedLabels = labels
+        break
+      }
+    }
+  }
+
+  if (matchedLabels.length === 0) {
+    return {}
+  }
+  return {
+    platformName: matchedLabels.join(" / "),
+    platformScope: inferPlatformScope(matchedLabels),
+  }
+}
+
 /**
  * 清洗并构造标准化的 Teambition 任务对象
  * @param raw - 远端原始任务记录
+ * @param fieldMeta - 项目「端」自定义字段元数据（可选）
  * @returns 标准化任务对象
  */
-function normalizeTask(raw: Record<string, unknown>): TeambitionTask {
+function normalizeTask(
+  raw: Record<string, unknown>,
+  fieldMeta?: PlatformFieldMeta | null,
+): TeambitionTask {
   const id = String(raw.id ?? raw.taskId ?? "")
   const priorityNum = typeof raw.priority === "number" ? raw.priority : Number(raw.priority ?? 0)
   const priorityFallbackMap: Record<number, string> = {
@@ -200,6 +299,7 @@ function normalizeTask(raw: Record<string, unknown>): TeambitionTask {
     typeof raw.priorityName === "string" && raw.priorityName
       ? raw.priorityName
       : priorityFallbackMap[priorityNum] || `优先级(${priorityNum})`
+  const platform = extractPlatformFromRawTask(raw, fieldMeta)
 
   return {
     id,
@@ -228,6 +328,8 @@ function normalizeTask(raw: Record<string, unknown>): TeambitionTask {
     dueDate: typeof raw.dueDate === "string" ? raw.dueDate : null,
     startDate: typeof raw.startDate === "string" ? raw.startDate : null,
     taskUrl: id ? `https://www.teambition.com/task/${id}` : "https://www.teambition.com/",
+    ...(platform.platformName ? { platformName: platform.platformName } : {}),
+    ...(platform.platformScope ? { platformScope: platform.platformScope } : {}),
   }
 }
 
@@ -236,6 +338,86 @@ function normalizeTask(raw: Record<string, unknown>): TeambitionTask {
  */
 export class TeambitionBridge {
   private requestSeq = 1
+  private platformFieldCache = new Map<
+    string,
+    { meta: PlatformFieldMeta | null; fetchedAt: number }
+  >()
+  private currentUserIdCache = new Map<string, { userId: string; fetchedAt: number }>()
+
+  /**
+   * 获取指定项目的自定义字段「端」元数据（带 5 分钟内存缓存）
+   */
+  private async getProjectPlatformField(
+    endpoint: string,
+    token: string,
+    projectId: string,
+  ): Promise<PlatformFieldMeta | null> {
+    if (!projectId) return null
+    const cached = this.platformFieldCache.get(projectId)
+    if (cached && Date.now() - cached.fetchedAt < PLATFORM_FIELD_CACHE_TTL_MS) {
+      return cached.meta
+    }
+    try {
+      const res = await this.callTool<{ result?: Array<Record<string, unknown>> }>(
+        endpoint,
+        token,
+        "teambition.project.customfield-query",
+        { projectId },
+      )
+      const fields = Array.isArray(res.result) ? res.result : []
+      const target = fields.find((f) => String(f.name ?? "").trim() === "端")
+      if (!target) {
+        this.platformFieldCache.set(projectId, { meta: null, fetchedAt: Date.now() })
+        return null
+      }
+      const choices = new Map<string, string>()
+      const rawChoices = Array.isArray(target.choices) ? target.choices : []
+      for (const ch of rawChoices) {
+        if (ch && typeof ch === "object") {
+          const obj = ch as Record<string, unknown>
+          const cid = typeof obj.id === "string" ? obj.id.trim() : ""
+          const val =
+            (typeof obj.value === "string" && obj.value.trim()) ||
+            (typeof obj.title === "string" && obj.title.trim()) ||
+            ""
+          if (cid && val) choices.set(cid, val)
+        }
+      }
+      const meta: PlatformFieldMeta = {
+        cfId: String(target.id ?? target._id ?? ""),
+        choices,
+      }
+      this.platformFieldCache.set(projectId, { meta, fetchedAt: Date.now() })
+      return meta
+    } catch (err) {
+      console.error("[teambition-plan-hub] 查询项目自定义字段「端」失败:", err)
+      return null
+    }
+  }
+
+  /**
+   * 获取当前 Token 对应的 Teambition 用户 ID（仅回退过滤时按需调用，带缓存）
+   */
+  private async getCurrentUserId(endpoint: string, token: string): Promise<string> {
+    const key = `${endpoint}|${token.slice(-12)}`
+    const cached = this.currentUserIdCache.get(key)
+    if (cached && Date.now() - cached.fetchedAt < PLATFORM_FIELD_CACHE_TTL_MS) {
+      return cached.userId
+    }
+    try {
+      const meData = await this.callTool<{ userId?: string }>(
+        endpoint,
+        token,
+        "teambition.user.me",
+        {},
+      )
+      const userId = String(meData.userId ?? "")
+      this.currentUserIdCache.set(key, { userId, fetchedAt: Date.now() })
+      return userId
+    } catch {
+      return ""
+    }
+  }
 
   /**
    * 发起底层 JSON-RPC 2.0 HTTP 请求（同时兼容 JSON 与 SSE 流响应）
@@ -500,27 +682,48 @@ export class TeambitionBridge {
     const pageSize = Math.max(1, Math.min(50, params.pageSize ?? 10))
     const unfinished = params.unfinished !== false
     const assignedToMe = Boolean(params.assignedToMe)
+    const unassigned = Boolean(params.unassigned)
     const statusIds = (params.statusIds || []).filter(Boolean)
     const statusIdSet = new Set(statusIds)
     const keyword = (params.keyword || "").trim().toLowerCase()
     const excludeSet = new Set((params.excludeTaskIds || []).filter(Boolean))
 
-    // 分页拉取项目内任务：当单选某一状态时优先使用 TQL 精确筛选（避免 unfinished=true 屏蔽已完成状态）
+    const platformFieldMeta = await this.getProjectPlatformField(endpoint, token, params.projectId)
+
+    // 构造执行人 TQL 条件（支持：仅看我 + 未指定人员 并集 / 单选 / 不限）
+    let execTqlClause = ""
+    if (assignedToMe && unassigned) {
+      execTqlClause = "(executorId = me() OR executorId = null)"
+    } else if (assignedToMe) {
+      execTqlClause = "executorId = me()"
+    } else if (unassigned) {
+      execTqlClause = "executorId = null"
+    }
+
+    // 分页拉取项目内任务：当单选某状态或需要查「未指定人员」时优先用 TQL 精确查询
     const collected: TeambitionTask[] = []
     let nextPageToken = ""
     const maxPages = 5
-    let useSingleStatusTql = statusIds.length === 1
+    const tqlParts: string[] = []
+    if (statusIds.length === 1) {
+      const escapedStatus = statusIds[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+      tqlParts.push(`tfsId = "${escapedStatus}"`)
+    } else if (unassigned && unfinished) {
+      tqlParts.push("isDone = false")
+    }
+    if (execTqlClause) {
+      tqlParts.push(execTqlClause)
+    }
+
+    let useTql = statusIds.length === 1 || unassigned
+    let usedFallback = false
 
     for (let round = 0; round < maxPages; round += 1) {
       let args: Record<string, unknown>
-      if (useSingleStatusTql) {
-        const escapedStatus = statusIds[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"')
-        const tql = assignedToMe
-          ? `tfsId = "${escapedStatus}" AND executorId = me()`
-          : `tfsId = "${escapedStatus}"`
+      if (useTql && tqlParts.length > 0) {
         args = {
           projectId: params.projectId,
-          tql,
+          tql: tqlParts.join(" AND "),
           pageSize: 50,
           enrichFields: "all",
         }
@@ -528,7 +731,7 @@ export class TeambitionBridge {
         args = {
           projectId: params.projectId,
           unfinished,
-          assignedToMe,
+          assignedToMe: assignedToMe && !unassigned,
           pageSize: 50,
           enrichFields: "all",
         }
@@ -544,10 +747,11 @@ export class TeambitionBridge {
           nextPageToken?: string
         }>(endpoint, token, "teambition.project.task-query", args)
       } catch (err) {
-        if (useSingleStatusTql && round === 0) {
-          // 若单选 TQL 语法不被该租户/项目支持，自动回退常规参数拉取
-          console.error("[teambition-plan-hub] 单选状态 TQL 查询失败，回退常规查询:", err)
-          useSingleStatusTql = false
+        if (useTql && round === 0) {
+          // 若 TQL 语法不被该租户/项目支持，自动回退常规参数拉取并在本地精确过滤
+          console.error("[teambition-plan-hub] TQL 查询失败，回退常规查询:", err)
+          useTql = false
+          usedFallback = true
           nextPageToken = ""
           res = await this.callTool<{
             result?: Array<Record<string, unknown>>
@@ -555,7 +759,7 @@ export class TeambitionBridge {
           }>(endpoint, token, "teambition.project.task-query", {
             projectId: params.projectId,
             unfinished,
-            assignedToMe,
+            assignedToMe: assignedToMe && !unassigned,
             pageSize: 50,
             enrichFields: "all",
           })
@@ -567,17 +771,25 @@ export class TeambitionBridge {
       const items = Array.isArray(res.result) ? res.result : []
       for (const raw of items) {
         if (!raw.isArchived) {
-          collected.push(normalizeTask(raw))
+          collected.push(normalizeTask(raw, platformFieldMeta))
         }
       }
       nextPageToken = typeof res.nextPageToken === "string" ? res.nextPageToken : ""
       if (!nextPageToken || items.length === 0) break
     }
 
-    // 过滤状态、关键词及是否隐藏本地已存在计划
+    const needLocalExecFilter = usedFallback && (assignedToMe || unassigned)
+    const myUserId = needLocalExecFilter ? await this.getCurrentUserId(endpoint, token) : ""
+
+    // 过滤状态、执行人（回退时）、关键词及是否隐藏本地已存在计划
     const filtered = collected.filter((task) => {
       if (statusIdSet.size > 0 && !statusIdSet.has(task.tfsId)) {
         return false
+      }
+      if (needLocalExecFilter) {
+        const isMine = assignedToMe && Boolean(myUserId) && task.executorId === myUserId
+        const isUnassigned = unassigned && !task.executorId
+        if (!isMine && !isUnassigned) return false
       }
       if (keyword) {
         const haystack = `${task.content} ${task.note} ${task.uniqueId ?? ""}`.toLowerCase()
@@ -634,7 +846,11 @@ export class TeambitionBridge {
     if (!target) {
       throw new Error(`未找到任务 ${taskId} 的详情数据`)
     }
-    return normalizeTask(target)
+    const targetProjectId = String(target.projectId ?? "")
+    const platformFieldMeta = targetProjectId
+      ? await this.getProjectPlatformField(endpoint, token, targetProjectId)
+      : null
+    return normalizeTask(target, platformFieldMeta)
   }
 
   /**

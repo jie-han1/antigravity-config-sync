@@ -668,7 +668,63 @@ function sortTasksByPriorityAndCreated(tasks) {
     return timeA - timeB;
   });
 }
-function normalizeTask(raw) {
+var PLATFORM_FIELD_CACHE_TTL_MS = 5 * 60 * 1e3;
+var PLATFORM_VALUE_PATTERN = /^(pc|pc端|电脑端|web|手机|手机端|移动端|h5|小程序|app|双端|两端|全端)$/i;
+function inferPlatformScope(labels) {
+  if (labels.length === 0) return void 0;
+  const joined = labels.join(" ").toLowerCase();
+  if (/双端|两端|全端|both|all/.test(joined)) {
+    return "dual";
+  }
+  const hasPc = labels.some((l) => /pc|电脑|桌面|web/i.test(l));
+  const hasMobile = labels.some((l) => /手机|移动|h5|小程序|app/i.test(l));
+  if (hasPc && hasMobile) {
+    return "dual";
+  }
+  return "single";
+}
+function extractPlatformFromRawTask(raw, fieldMeta) {
+  const customfields = Array.isArray(raw.customfields) ? raw.customfields : Array.isArray(raw.customFields) ? raw.customFields : [];
+  const extractLabels = (cf) => {
+    const rawVals = Array.isArray(cf.value) ? cf.value : cf.value ? [cf.value] : [];
+    const labels = [];
+    for (const v of rawVals) {
+      if (typeof v === "string" && v.trim()) {
+        labels.push(fieldMeta?.choices.get(v.trim()) || v.trim());
+      } else if (v && typeof v === "object") {
+        const obj = v;
+        const idStr = typeof obj.id === "string" ? obj.id.trim() : "";
+        const title = typeof obj.title === "string" && obj.title.trim() || typeof obj.value === "string" && obj.value.trim() || typeof obj.name === "string" && obj.name.trim() || (idStr ? fieldMeta?.choices.get(idStr) : "") || "";
+        if (title) labels.push(title);
+      }
+    }
+    return Array.from(new Set(labels));
+  };
+  let matchedLabels = [];
+  if (fieldMeta?.cfId) {
+    const matchedCf = customfields.find((cf) => String(cf.cfId ?? cf.id ?? "") === fieldMeta.cfId);
+    if (matchedCf) {
+      matchedLabels = extractLabels(matchedCf);
+    }
+  }
+  if (matchedLabels.length === 0) {
+    for (const cf of customfields) {
+      const labels = extractLabels(cf);
+      if (labels.length > 0 && labels.every((l) => PLATFORM_VALUE_PATTERN.test(l))) {
+        matchedLabels = labels;
+        break;
+      }
+    }
+  }
+  if (matchedLabels.length === 0) {
+    return {};
+  }
+  return {
+    platformName: matchedLabels.join(" / "),
+    platformScope: inferPlatformScope(matchedLabels)
+  };
+}
+function normalizeTask(raw, fieldMeta) {
   const id = String(raw.id ?? raw.taskId ?? "");
   const priorityNum = typeof raw.priority === "number" ? raw.priority : Number(raw.priority ?? 0);
   const priorityFallbackMap = {
@@ -678,6 +734,7 @@ function normalizeTask(raw) {
     [-10]: "\u8F83\u4F4E"
   };
   const priorityName = typeof raw.priorityName === "string" && raw.priorityName ? raw.priorityName : priorityFallbackMap[priorityNum] || `\u4F18\u5148\u7EA7(${priorityNum})`;
+  const platform = extractPlatformFromRawTask(raw, fieldMeta);
   return {
     id,
     uniqueId: typeof raw.uniqueId === "number" ? raw.uniqueId : void 0,
@@ -702,11 +759,81 @@ function normalizeTask(raw) {
     updated: typeof raw.updated === "string" ? raw.updated : "",
     dueDate: typeof raw.dueDate === "string" ? raw.dueDate : null,
     startDate: typeof raw.startDate === "string" ? raw.startDate : null,
-    taskUrl: id ? `https://www.teambition.com/task/${id}` : "https://www.teambition.com/"
+    taskUrl: id ? `https://www.teambition.com/task/${id}` : "https://www.teambition.com/",
+    ...platform.platformName ? { platformName: platform.platformName } : {},
+    ...platform.platformScope ? { platformScope: platform.platformScope } : {}
   };
 }
 var TeambitionBridge = class {
   requestSeq = 1;
+  platformFieldCache = /* @__PURE__ */ new Map();
+  currentUserIdCache = /* @__PURE__ */ new Map();
+  /**
+   * 获取指定项目的自定义字段「端」元数据（带 5 分钟内存缓存）
+   */
+  async getProjectPlatformField(endpoint, token, projectId) {
+    if (!projectId) return null;
+    const cached = this.platformFieldCache.get(projectId);
+    if (cached && Date.now() - cached.fetchedAt < PLATFORM_FIELD_CACHE_TTL_MS) {
+      return cached.meta;
+    }
+    try {
+      const res = await this.callTool(
+        endpoint,
+        token,
+        "teambition.project.customfield-query",
+        { projectId }
+      );
+      const fields = Array.isArray(res.result) ? res.result : [];
+      const target = fields.find((f) => String(f.name ?? "").trim() === "\u7AEF");
+      if (!target) {
+        this.platformFieldCache.set(projectId, { meta: null, fetchedAt: Date.now() });
+        return null;
+      }
+      const choices = /* @__PURE__ */ new Map();
+      const rawChoices = Array.isArray(target.choices) ? target.choices : [];
+      for (const ch of rawChoices) {
+        if (ch && typeof ch === "object") {
+          const obj = ch;
+          const cid = typeof obj.id === "string" ? obj.id.trim() : "";
+          const val = typeof obj.value === "string" && obj.value.trim() || typeof obj.title === "string" && obj.title.trim() || "";
+          if (cid && val) choices.set(cid, val);
+        }
+      }
+      const meta = {
+        cfId: String(target.id ?? target._id ?? ""),
+        choices
+      };
+      this.platformFieldCache.set(projectId, { meta, fetchedAt: Date.now() });
+      return meta;
+    } catch (err) {
+      console.error("[teambition-plan-hub] \u67E5\u8BE2\u9879\u76EE\u81EA\u5B9A\u4E49\u5B57\u6BB5\u300C\u7AEF\u300D\u5931\u8D25:", err);
+      return null;
+    }
+  }
+  /**
+   * 获取当前 Token 对应的 Teambition 用户 ID（仅回退过滤时按需调用，带缓存）
+   */
+  async getCurrentUserId(endpoint, token) {
+    const key = `${endpoint}|${token.slice(-12)}`;
+    const cached = this.currentUserIdCache.get(key);
+    if (cached && Date.now() - cached.fetchedAt < PLATFORM_FIELD_CACHE_TTL_MS) {
+      return cached.userId;
+    }
+    try {
+      const meData = await this.callTool(
+        endpoint,
+        token,
+        "teambition.user.me",
+        {}
+      );
+      const userId = String(meData.userId ?? "");
+      this.currentUserIdCache.set(key, { userId, fetchedAt: Date.now() });
+      return userId;
+    } catch {
+      return "";
+    }
+  }
   /**
    * 发起底层 JSON-RPC 2.0 HTTP 请求（同时兼容 JSON 与 SSE 流响应）
    * @param endpoint - Teambition MCP v2 地址
@@ -914,22 +1041,41 @@ var TeambitionBridge = class {
     const pageSize = Math.max(1, Math.min(50, params.pageSize ?? 10));
     const unfinished = params.unfinished !== false;
     const assignedToMe = Boolean(params.assignedToMe);
+    const unassigned = Boolean(params.unassigned);
     const statusIds = (params.statusIds || []).filter(Boolean);
     const statusIdSet = new Set(statusIds);
     const keyword = (params.keyword || "").trim().toLowerCase();
     const excludeSet = new Set((params.excludeTaskIds || []).filter(Boolean));
+    const platformFieldMeta = await this.getProjectPlatformField(endpoint, token, params.projectId);
+    let execTqlClause = "";
+    if (assignedToMe && unassigned) {
+      execTqlClause = "(executorId = me() OR executorId = null)";
+    } else if (assignedToMe) {
+      execTqlClause = "executorId = me()";
+    } else if (unassigned) {
+      execTqlClause = "executorId = null";
+    }
     const collected = [];
     let nextPageToken = "";
     const maxPages = 5;
-    let useSingleStatusTql = statusIds.length === 1;
+    const tqlParts = [];
+    if (statusIds.length === 1) {
+      const escapedStatus = statusIds[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      tqlParts.push(`tfsId = "${escapedStatus}"`);
+    } else if (unassigned && unfinished) {
+      tqlParts.push("isDone = false");
+    }
+    if (execTqlClause) {
+      tqlParts.push(execTqlClause);
+    }
+    let useTql = statusIds.length === 1 || unassigned;
+    let usedFallback = false;
     for (let round = 0; round < maxPages; round += 1) {
       let args;
-      if (useSingleStatusTql) {
-        const escapedStatus = statusIds[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-        const tql = assignedToMe ? `tfsId = "${escapedStatus}" AND executorId = me()` : `tfsId = "${escapedStatus}"`;
+      if (useTql && tqlParts.length > 0) {
         args = {
           projectId: params.projectId,
-          tql,
+          tql: tqlParts.join(" AND "),
           pageSize: 50,
           enrichFields: "all"
         };
@@ -937,7 +1083,7 @@ var TeambitionBridge = class {
         args = {
           projectId: params.projectId,
           unfinished,
-          assignedToMe,
+          assignedToMe: assignedToMe && !unassigned,
           pageSize: 50,
           enrichFields: "all"
         };
@@ -949,14 +1095,15 @@ var TeambitionBridge = class {
       try {
         res = await this.callTool(endpoint, token, "teambition.project.task-query", args);
       } catch (err) {
-        if (useSingleStatusTql && round === 0) {
-          console.error("[teambition-plan-hub] \u5355\u9009\u72B6\u6001 TQL \u67E5\u8BE2\u5931\u8D25\uFF0C\u56DE\u9000\u5E38\u89C4\u67E5\u8BE2:", err);
-          useSingleStatusTql = false;
+        if (useTql && round === 0) {
+          console.error("[teambition-plan-hub] TQL \u67E5\u8BE2\u5931\u8D25\uFF0C\u56DE\u9000\u5E38\u89C4\u67E5\u8BE2:", err);
+          useTql = false;
+          usedFallback = true;
           nextPageToken = "";
           res = await this.callTool(endpoint, token, "teambition.project.task-query", {
             projectId: params.projectId,
             unfinished,
-            assignedToMe,
+            assignedToMe: assignedToMe && !unassigned,
             pageSize: 50,
             enrichFields: "all"
           });
@@ -967,15 +1114,22 @@ var TeambitionBridge = class {
       const items = Array.isArray(res.result) ? res.result : [];
       for (const raw of items) {
         if (!raw.isArchived) {
-          collected.push(normalizeTask(raw));
+          collected.push(normalizeTask(raw, platformFieldMeta));
         }
       }
       nextPageToken = typeof res.nextPageToken === "string" ? res.nextPageToken : "";
       if (!nextPageToken || items.length === 0) break;
     }
+    const needLocalExecFilter = usedFallback && (assignedToMe || unassigned);
+    const myUserId = needLocalExecFilter ? await this.getCurrentUserId(endpoint, token) : "";
     const filtered = collected.filter((task) => {
       if (statusIdSet.size > 0 && !statusIdSet.has(task.tfsId)) {
         return false;
+      }
+      if (needLocalExecFilter) {
+        const isMine = assignedToMe && Boolean(myUserId) && task.executorId === myUserId;
+        const isUnassigned = unassigned && !task.executorId;
+        if (!isMine && !isUnassigned) return false;
       }
       if (keyword) {
         const haystack = `${task.content} ${task.note} ${task.uniqueId ?? ""}`.toLowerCase();
@@ -1021,7 +1175,9 @@ var TeambitionBridge = class {
     if (!target) {
       throw new Error(`\u672A\u627E\u5230\u4EFB\u52A1 ${taskId} \u7684\u8BE6\u60C5\u6570\u636E`);
     }
-    return normalizeTask(target);
+    const targetProjectId = String(target.projectId ?? "");
+    const platformFieldMeta = targetProjectId ? await this.getProjectPlatformField(endpoint, token, targetProjectId) : null;
+    return normalizeTask(target, platformFieldMeta);
   }
   /**
    * 获取指定任务当前可流转的工作流状态列表
@@ -1362,7 +1518,7 @@ var TeambitionBridge = class {
 };
 
 // server/index.ts
-var APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v14.html";
+var APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v15.html";
 function isExistingDir2(dirPath) {
   try {
     const trimmed = dirPath.trim();
@@ -1754,6 +1910,7 @@ function createServer() {
         keyword: z.string().optional(),
         unfinished: z.boolean().optional(),
         assignedToMe: z.boolean().optional(),
+        unassigned: z.boolean().optional(),
         hideExisting: z.boolean().optional(),
         page: z.number().int().min(1).optional(),
         pageSize: z.number().int().min(1).max(50).optional()
@@ -1784,6 +1941,7 @@ function createServer() {
           keyword: args.keyword,
           unfinished: args.unfinished,
           assignedToMe: args.assignedToMe,
+          unassigned: args.unassigned,
           hideExisting: args.hideExisting,
           excludeTaskIds: Array.from(existingPlanMap.keys()),
           page: args.page,
@@ -2321,7 +2479,7 @@ function buildPlanDraftMarkdown(params) {
     "",
     "## \u4EFB\u52A1\u539F\u6587\u4E0E\u80CC\u666F",
     `- **Teambition \u94FE\u63A5**\uFF1A${task.taskUrl}`,
-    `- **\u6240\u5C5E\u9879\u76EE**\uFF1A${task.projectName || "\u672A\u77E5"} | **\u5F53\u524D\u72B6\u6001**\uFF1A${task.tfsName || "\u672A\u77E5"} | **\u4F18\u5148\u7EA7**\uFF1A${task.priorityName || "\u666E\u901A"} | **\u6267\u884C\u4EBA**\uFF1A${task.executorName || "\u672A\u6307\u6D3E"}`,
+    `- **\u6240\u5C5E\u9879\u76EE**\uFF1A${task.projectName || "\u672A\u77E5"} | **\u5F53\u524D\u72B6\u6001**\uFF1A${task.tfsName || "\u672A\u77E5"} | **\u7AEF**\uFF1A${task.platformName || "\u672A\u8BBE\u7F6E"} | **\u4F18\u5148\u7EA7**\uFF1A${task.priorityName || "\u666E\u901A"} | **\u6267\u884C\u4EBA**\uFF1A${task.executorName || "\u672A\u6307\u6D3E"}`,
     `- **\u751F\u6210\u8303\u56F4**\uFF1A${scopeDesc}`,
     `- **\u4EFB\u52A1\u63CF\u8FF0**\uFF1A`,
     task.note ? task.note : "\uFF08\u65E0\u6587\u5B57\u63CF\u8FF0\uFF09",
@@ -2374,15 +2532,15 @@ function buildMergedPlanDraftMarkdown(params) {
     `- **\u751F\u6210\u8303\u56F4**\uFF1A${scopeDesc}`,
     `- **\u5173\u8054\u4EFB\u52A1\u6570**\uFF1A${details.length} \u6761`,
     "",
-    "| \u7F16\u53F7 | \u4EFB\u52A1\u6807\u9898 | \u72B6\u6001 | \u4F18\u5148\u7EA7 | \u6267\u884C\u4EBA | Teambition \u94FE\u63A5 |",
-    "| :--- | :--- | :--- | :--- | :--- | :--- |"
+    "| \u7F16\u53F7 | \u4EFB\u52A1\u6807\u9898 | \u7AEF | \u72B6\u6001 | \u4F18\u5148\u7EA7 | \u6267\u884C\u4EBA | Teambition \u94FE\u63A5 |",
+    "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |"
   ];
   for (const d of details) {
     const t = d.task;
     const num = t.uniqueId ? `#${t.uniqueId}` : t.id.slice(0, 8);
     const safeContent = t.content.replace(/\|/g, "\\|");
     lines.push(
-      `| ${num} | ${safeContent} | ${t.tfsName || "\u672A\u77E5"} | ${t.priorityName || "\u666E\u901A"} | ${t.executorName || "\u672A\u6307\u6D3E"} | ${t.taskUrl} |`
+      `| ${num} | ${safeContent} | ${t.platformName || "\u672A\u8BBE\u7F6E"} | ${t.tfsName || "\u672A\u77E5"} | ${t.priorityName || "\u666E\u901A"} | ${t.executorName || "\u672A\u6307\u6D3E"} | ${t.taskUrl} |`
     );
   }
   lines.push("", "## \u8865\u5145\u9700\u6C42\u8BF4\u660E", extraNote || "\u65E0");
@@ -2393,7 +2551,7 @@ function buildMergedPlanDraftMarkdown(params) {
       "",
       `## \u4EFB\u52A1 ${i + 1}\uFF1A${numPrefix}${task.content}`,
       `- **Teambition ID**\uFF1A\`${task.id}\` | **\u94FE\u63A5**\uFF1A${task.taskUrl}`,
-      `- **\u6240\u5C5E\u9879\u76EE**\uFF1A${task.projectName || "\u672A\u77E5"} | **\u5F53\u524D\u72B6\u6001**\uFF1A${task.tfsName || "\u672A\u77E5"} | **\u4F18\u5148\u7EA7**\uFF1A${task.priorityName || "\u666E\u901A"} | **\u6267\u884C\u4EBA**\uFF1A${task.executorName || "\u672A\u6307\u6D3E"}`,
+      `- **\u6240\u5C5E\u9879\u76EE**\uFF1A${task.projectName || "\u672A\u77E5"} | **\u5F53\u524D\u72B6\u6001**\uFF1A${task.tfsName || "\u672A\u77E5"} | **\u7AEF**\uFF1A${task.platformName || "\u672A\u8BBE\u7F6E"} | **\u4F18\u5148\u7EA7**\uFF1A${task.priorityName || "\u666E\u901A"} | **\u6267\u884C\u4EBA**\uFF1A${task.executorName || "\u672A\u6307\u6D3E"}`,
       "- **\u4EFB\u52A1\u63CF\u8FF0**\uFF1A",
       task.note ? task.note : "\uFF08\u65E0\u6587\u5B57\u63CF\u8FF0\uFF09"
     );

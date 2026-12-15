@@ -103,6 +103,8 @@ export interface TeambitionTask {
   dueDate: string | null // 截止时间
   startDate: string | null // 开始时间
   taskUrl: string // Teambition 任务网页链接
+  platformName?: string // 自定义字段「端」展示文本（如 PC / 手机端 / 双端）
+  platformScope?: PlanScope // 由「端」推导的默认需求范围（single 单端 / dual 双端）
   hasLocalPlan?: boolean // 是否在当前目标项目 teambitionPlan/ 中已存在计划
   localPlanStatus?: PlanStatus // 若存在本地计划，其当前计划状态
   localPlanPath?: string // 若存在本地计划，对应的文件绝对路径
