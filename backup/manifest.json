@@ -3,12 +3,10 @@
   "updatedAt": "2026-12-15T03:10:23.801Z",
   "sourceHost": "liningdeMac-mini.local",
   "sourcePlatform": "darwin",
-  "fileCount": 206,
+  "fileCount": 62,
   "executableFiles": [
     "local-bin/ensure-zh-title-hook.py",
     "local-bin/set-conversation-title",
-    "plugins/agy-powertools/install.sh",
-    "plugins/agy-powertools/uninstall.sh",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/upload_file.py",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/inspect_video.py",
@@ -20,13 +18,6 @@
     "set-conversation-title"
   ],
   "pluginDeps": [
-    {
-      "name": "agy-powertools",
-      "hasPackageJson": true,
-      "packageManager": "npm",
-      "lockfileHash": "6ad21480437985a1fa1c87a86f79bccd30940ad755bd92100fe272b10f984abd",
-      "hasDependencies": true
-    },
     {
       "name": "teambition-plan-hub",
       "hasPackageJson": true,
