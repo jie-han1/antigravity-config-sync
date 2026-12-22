@@ -1,7 +1,7 @@
 {
   "name": "gemini-api",
   "displayName": "Gemini API",
-  "version": "2.10.1",
+  "version": "2.13.0",
   "description": "Build applications and shell workflows with the Gemini Interactions API, Decisions API, Live API, Genie 4 interactive worlds, and Gemini API CLI, including text, image, video, speech, and music generation, managed agents, and real-time multimodal streaming.",
   "logo": "https://www.gstatic.com/images/branding/productlogos/gemini_2026/v1/web-96dp/logo_gemini_2026_color_2x_web_96dp.png",
   "suggestedPrompts": [

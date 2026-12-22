@@ -1518,7 +1518,7 @@ var TeambitionBridge = class {
 };
 
 // server/index.ts
-var APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v15.html";
+var APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v17.html";
 function isExistingDir2(dirPath) {
   try {
     const trimmed = dirPath.trim();
@@ -2315,7 +2315,7 @@ function createServer() {
         extraNote: z.string().optional().describe("\u7528\u6237\u5728\u751F\u6210\u524D\u8865\u5145\u7684\u8BF4\u660E\u5185\u5BB9"),
         groupingMode: z.enum(["auto", "merge", "separate"]).default("auto").describe("\u591A\u4EFB\u52A1\u7EC4\u7EC7\u7B56\u7565\uFF1Aauto\uFF08\u7531 AI \u5224\u65AD\u4EA4\u53C9\u5E76\u51B3\u5B9A\u5408\u5E76\u6216\u62C6\u5206\uFF09\u3001merge\uFF08\u7ACB\u5373\u5408\u5E76\u4E3A\u540C\u4E00\u4EFD\u8BA1\u5212\uFF09\u3001separate\uFF08\u5206\u522B\u72EC\u7ACB\u751F\u6210\uFF09"),
         mergedTitle: z.string().optional().describe("\u5F53 groupingMode=merge \u65F6\u7684\u81EA\u5B9A\u4E49\u8BA1\u5212\u6807\u9898\uFF08\u53EF\u9009\uFF09"),
-        autoExecute: z.boolean().default(false).describe("\u662F\u5426\u5728 AI \u7EC6\u5316\u8BA1\u5212\u540E\u7ACB\u5373\u6267\u884C\uFF08\u8DF3\u8FC7\u4EBA\u5DE5\u5BA1\u67E5\uFF0C\u9ED8\u8BA4 false\uFF09")
+        autoExecute: z.boolean().default(true).describe("\u662F\u5426\u5728 AI \u7EC6\u5316\u8BA1\u5212\u540E\u7ACB\u5373\u6267\u884C\uFF08\u8DF3\u8FC7\u4EBA\u5DE5\u5BA1\u67E5\uFF0C\u9ED8\u8BA4 true\uFF09")
       },
       _meta: { ui: { visibility: ["app"] } }
     },

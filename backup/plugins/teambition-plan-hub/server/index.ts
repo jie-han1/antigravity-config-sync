@@ -21,7 +21,7 @@ import type {
   TeambitionTask,
 } from "./types.js"
 
-const APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v15.html"
+const APP_RESOURCE_URI = "ui://teambition-plan-hub/app-v17.html"
 
 /**
  * 判断指定路径是否存在且为文件夹
@@ -925,8 +925,8 @@ function createServer(): McpServer {
         mergedTitle: z.string().optional().describe("当 groupingMode=merge 时的自定义计划标题（可选）"),
         autoExecute: z
           .boolean()
-          .default(false)
-          .describe("是否在 AI 细化计划后立即执行（跳过人工审查，默认 false）"),
+          .default(true)
+          .describe("是否在 AI 细化计划后立即执行（跳过人工审查，默认 true）"),
       },
       _meta: { ui: { visibility: ["app"] } },
     },

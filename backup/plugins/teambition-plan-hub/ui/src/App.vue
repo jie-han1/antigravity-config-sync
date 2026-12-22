@@ -836,7 +836,7 @@ function openGeneratePlanModal(): void {
     targetDir: currentDir,
     companionDir: otherProject?.path || "",
     extraNote: "",
-    autoExecute: false,
+    autoExecute: true,
     dispatchMode: canSendMessage.value ? "current" : "draft_only",
   }
 }
@@ -860,11 +860,11 @@ function buildRefineCommand(
     : "，完善后设为待审查并等待我确认"
 
   if (plans.length > 1 && groupingMode === "auto") {
-    return `请使用 teambition-plan-sync 技能，先结合代码库分析 ${projectPath}/teambitionPlan/ 中这 ${plans.length} 份待细化计划草稿（${files}）是否牵扯相同模块或逻辑交叉${dualSuffix}：有逻辑交叉的任务请合并为同一份组合计划（调用 save_project_plan 传入全部关联 taskIds 与 relatedTasks，系统会自动清理已合并的旧草稿），无关联的任务请分别细化为独立计划${shouldAutoExecute ? postRefineAction : "；完善后均设为待审查并等待我确认"}。`
+    return `/grill-me 请使用 teambition-plan-sync 技能，先结合代码库分析 ${projectPath}/teambitionPlan/ 中这 ${plans.length} 份待细化计划草稿（${files}）是否牵扯相同模块或逻辑交叉${dualSuffix}：如有待决策或存在歧义的设计点，先按 /grill-me 逐个提问并给出推荐方案对齐共识；有逻辑交叉的任务请合并为同一份组合计划（调用 save_project_plan 传入全部关联 taskIds 与 relatedTasks，系统会自动清理已合并的旧草稿），无关联的任务请分别细化为独立计划${shouldAutoExecute ? postRefineAction : "；完善后均设为待审查并等待我确认"}。`
   }
   const hasMergedPlan = plans.some((p) => (p.taskIds?.length || 1) > 1)
   const mergedSuffix = hasMergedPlan ? "（含多任务合并计划，请整合分析逻辑交叉并逐项覆盖验收点）" : ""
-  return `请使用 teambition-plan-sync 技能，细化 ${projectPath}/teambitionPlan/ 中待细化的计划文件（${files}）${dualSuffix}${mergedSuffix}${postRefineAction}。`
+  return `/grill-me 请使用 teambition-plan-sync 技能，细化 ${projectPath}/teambitionPlan/ 中待细化的计划文件（${files}）${dualSuffix}${mergedSuffix}（如有未明确的设计决策或边界歧义，先按 /grill-me 逐个提问并给出推荐方案对齐共识）${postRefineAction}。`
 }
 
 /**
@@ -1134,7 +1134,7 @@ async function executeSelectedPlans(targetPlans: LocalPlanItem[]): Promise<void>
 
   const hasDualPlan = targetPlans.some((p) => p.scope === "dual")
   const planFiles = targetPlans.map((p) => p.filePath).join("、")
-  const promptText = `我已完成审查，请使用 teambition-plan-sync 技能按计划文件（${planFiles}）实施代码修改${hasDualPlan ? "（含双端需求，务必先加载 change-application-for-multiple-projects 技能联动双端）" : ""}，完成后设为待人工验收。`
+  const promptText = `/grill-me 我已完成审查，请使用 teambition-plan-sync 技能按计划文件（${planFiles}）实施代码修改${hasDualPlan ? "（含双端需求，务必先加载 change-application-for-multiple-projects 技能联动双端）" : ""}（实施前如发现存在歧义、未决设计分支或代码现状与计划不一致处，先按 /grill-me 逐个提问并给出推荐方案确认后再改代码），完成后设为待人工验收。`
 
   if (!canSendMessage.value) {
     const copied = await copyTextReliable(promptText)
@@ -1596,7 +1596,7 @@ onBeforeUnmount(() => {
       <div class="hub-brand">
         <span class="hub-status-dot" :class="{ connected: connectionInfo.ok }" />
         <span class="hub-title">Teambition 计划联动</span>
-        <span class="muted">v1.0.15</span>
+        <span class="muted">v1.0.17</span>
         <span v-if="connectionInfo.userName" class="muted">
           ({{ connectionInfo.userName }})
         </span>
@@ -2654,8 +2654,8 @@ onBeforeUnmount(() => {
                 <div class="muted">
                   {{
                     planModal.autoExecute
-                      ? "已开启：AI 细化完成计划后将直接实施代码修改，自测后进入「待人工验收」（仍保留最终人工验收后再改 Teambition 状态）。"
-                      : "默认关闭：AI 细化计划后设为「待审查」并停下等待您确认，适合复杂或高风险需求。"
+                      ? "默认开启：AI 细化完成计划后将直接实施代码修改，自测后进入「待人工验收」（仍保留最终人工验收后再改 Teambition 状态）。"
+                      : "已关闭：AI 细化计划后设为「待审查」并停下等待您确认，适合复杂或高风险需求。"
                   }}
                 </div>
               </div>

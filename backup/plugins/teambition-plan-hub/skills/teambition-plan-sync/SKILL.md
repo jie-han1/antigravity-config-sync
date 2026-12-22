@@ -72,6 +72,9 @@ user-invocable: true
    - 若目标项目中存在 `AGENTS.md` 或 `.agents/skills/` 规范，先阅读并遵循其工程规范。
    - 若为**双端需求（`scope="dual"`）**，除主项目外还需参考关联另一端项目目录（如 `companionProjectPath`），调研两端受影响文件、接口与组件差异（Element Plus vs Vant、`px` vs `rem` 等），并在计划中写明**执行阶段将加载并遵循 `change-application-for-multiple-projects` 技能联动修改两端**。
    - **禁止在此阶段修改任何业务代码**。
+   - **`/grill-me` 决策对齐**：
+     - 凡能通过阅读代码库直接确认的事实，必须自行查证，不向用户提问；
+     - 若存在代码库无法确定、需求表述歧义或设计分支取舍的点，按 `/grill-me` 规范调用 `ask_question` **每次只问一个问题并附上推荐方案**，沿依赖分支逐项达成共识后再写入最终计划（即使开启了「立即执行」，也须先完成关键决策对齐再动代码）。
 4. **写入独立计划文件**：
    - 参照 [计划正文模板](./references/plan-template.md) 组织内容，包含可点击的 `[文件名](file:///...)` 影响范围、分步实施细节、风险与人工验收清单。
      - 调用 `save_project_plan` 写入 `<projectPath>/teambitionPlan/<taskId>-<简短标题>.md`：
@@ -99,6 +102,7 @@ user-invocable: true
 2. **读取完整计划（尊重人工修改）并判断双端联动**：
    - 使用 `read_file` 读取对应的 `teambitionPlan/<taskId>-*.md` 全文，严格以人工审查修改后的最新版本为准。
    - **双端联动触发**：若计划 Frontmatter 为 `scope: "dual"` 或正文标注为「双端需求」，**必须先读取并遵循 `change-application-for-multiple-projects` 技能**，按双端规范同步修改 PC 端与手机端代码，确保业务逻辑、命名与设计一致并正确适配两端 UI/尺寸差异。
+   - **`/grill-me` 实施前确认**：若发现计划中仍有未决分支、边界歧义，或当前代码现状与计划假设不一致，先按 `/grill-me` 调用 `ask_question` 逐个提问并给出推荐方案，确认后再实施代码修改。
 3. **实施代码修改与窄范围验证**：
    - 按计划实施变更，遵守目标项目的规范（例如禁止主动执行 `build:prod` / `build:upload`）。
    - 执行必要的窄范围检查（如 `pnpm run typecheck` 或受影响模块的诊断检查）。

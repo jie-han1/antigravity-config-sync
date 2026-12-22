@@ -1,6 +1,6 @@
 ---
 name: gemini-api-dev
-description: Use this skill when writing code that calls the Gemini API for text generation, multi-turn chat, multimodal understanding, image generation, video generation, interactive world simulation (Genie 4), speech generation (TTS), voice design, voice replication, voice remixing, music generation, streaming responses, background research tasks, function calling, structured output, calibrated decisions (yes/no, choice, rubric scoring), or migrating from the old generateContent API. Covers SDK usage and best practices for Gemini models and agents in Python and TypeScript.
+description: Use this skill when writing code that calls the Gemini API for text generation, multi-turn chat, multimodal understanding, image generation, video generation, interactive world simulation (Genie 4), audio transcription (speech-to-text), speech generation (TTS), voice design, voice replication, voice remixing, music generation and editing, streaming responses, background research tasks, function calling, structured output, calibrated decisions (yes/no, choice, rubric scoring), or migrating from the old generateContent API. Covers SDK usage and best practices for Gemini models and agents in Python and TypeScript.
 ---
 
 # Gemini API Development Skill
@@ -17,19 +17,22 @@ description: Use this skill when writing code that calls the Gemini API for text
 - `gemini-4-hydrogen`: 1M tokens, fast, balanced performance for agentic and multimodal tasks
 - `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution
 - `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks
-- `gemini-3.5-transcribe`: fast speech-to-text with smart and verbatim modes
+- `gemini-transcribe-1`: dedicated speech-to-text (`v1beta`, up to 8h per request, 1M / 262k tokens) with smart/voice-editing and verbatim modes, 93 languages, custom vocabulary (up to 1,000 terms), word timestamps (up to 8h), and speaker diarization (up to 8 speakers, ≤15 min)
 - `gemini-nano-banana-3` (Nano Banana 3): 131k / 65k tokens, paid tier only, default high-precision image generation and editing (`1K`/`2K`/`4K`/`8K`), native alpha transparency, registered layer decomposition, hard mask-based editing, direct upscaling (`upscale`), layered SVG (`svg_layering`), object segmentation, and promptable dense visual perception
 - `gemini-nano-banana-2.1` (Nano Banana 2.1): 131k / 32k tokens, high-efficiency image generation and conversational editing (up to `4K`)
 - `gemini-3-pro-image` (Nano Banana Pro): 65k / 32k tokens, high-quality image generation and editing
 - `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite): 65k / 32k tokens, ultra-fast image generation and editing
 - `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, Voice Replication, and Voice Remixing
 - `gemini-3.8-flash-lite-tts`: fast, cost-efficient text-to-speech for voice agents and high-volume generation
-- `lyria-3.5`: high-fidelity music generation (instrumental and vocal tracks)
+- `lyria-4`: paid tier only (`v1beta`, $0.10/song), 1M / 65k tokens, flagship 48 kHz stereo music generation and editing (~45s to 5 min, MP3 default or uncompressed WAV), purely instrumental audio references, multi-turn editing (`previous_interaction_id` / `Part.thought_signature`), localized inpainting, outpainting, and single-stem edits
+- `lyria-3.5`: full-length 44.1 kHz stereo music generation (`v1beta`, up to ~3 min, $0.08/song) from text or image inputs (use for image-to-music)
+- `lyria-3-clip-preview`: 30-second 44.1 kHz stereo music clips and loops (`v1beta`, $0.04/song) from text or image inputs
 - `gemini-omni-1.2-flash`: video generation (3s–15s, 10s default), first-frame-to-video, first-and-last-frame transitions (3s–10s), video extensions (3s–10s per turn, up to 30s total), video editing, and reference-guided generation
 - `models/genie-4` (Genie 4): real-time interactive 16:9 (720p @ 24 fps) world generation and simulation with 48 kHz stereo audio (`120s` max session, paid tier only) and keyboard controls / mid-session prompt steering over `interactions.connect()` (`v1beta`; use `genie-4-live-world` skill)
 - `gemma-4-31b-it`: Gemma 4 dense model, 31B parameters
 - `gemma-4-26b-a4b-it`: Gemma 4 MoE model, 26B total / 4B active parameters
-- `gemini-decision-1`: 262k input / 0 output tokens, calibrated yes/no (`noul`), `choice`, and `score` decisions over text, images, video, audio, and PDFs, uses `client.decisions.create` / `ai.decisions.create` (`v1beta`)
+- `gemini-decision-2`: 262k input / 0 output tokens ($0.10 / 1M input tokens), default multimodal decision model for calibrated yes/no (`noul` over `[0, 1]`), `choice`, and `score` (clustering `confidence`) decisions over text, images, video, audio, and PDFs, uses `client.decisions.create` / `ai.decisions.create` (`v1beta`)
+- `gemini-decision-1`: previous-generation decision model (still active, no shutdown date; `noul` bounded to `[0.01, 0.99]`, `max(probabilities)` score confidence)
 - `gemini-embedding-2`: Multimodal embedding model (text, images, video, audio, documents), uses `client.models.embed_content`
 - `gemini-embedding-001`: Text-only embedding model, uses `client.models.embed_content`
 
@@ -50,7 +53,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`
 
 > [!NOTE]
-> SDK versions >= 3.0.0 default to the stable `v1` API (`Interactions API` is stable on `v1`). For `v1beta`-only surfaces — Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, >= 3.2.0), Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `models/genie-4`, >= 3.5.0), and Nano Banana 3 `v1beta` image fields (`response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0) — opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })` (or `{ apiVersion: "v1beta" }`) in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
+> SDK versions >= 3.0.0 default to the stable `v1` API (`Interactions API` is stable on `v1`). For `v1beta`-only surfaces — Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, >= 3.2.0), Audio Transcription (`gemini-transcribe-1`), Music Generation (`lyria-4`, `lyria-3.5`, `lyria-3-clip-preview`), Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `models/genie-4`, >= 3.5.0), and Nano Banana 3 `v1beta` image fields (`response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0) — opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })` (or `{ apiVersion: "v1beta" }`) in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
 > SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.
 > Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.
 
@@ -61,16 +64,21 @@ description: Use this skill when writing code that calls the Gemini API for text
 - Set store=False / store: false to opt out, but this disables previous_interaction_id and background=True / background: true.
 - `tools`, `system_instruction`, and `generation_config` are **interaction-scoped**, re-specify them each turn.
 - **Managed agents** require `v1beta` and `environment="remote"` (or an environment ID / config object) to provision a sandbox.
-- **Decisions API** (`gemini-decision-1`) requires `v1beta` (`client.decisions.create` / `ai.decisions.create`); use it for closed-ended yes/no, choice, and rubric scoring instead of `response_format`.
+- **Decisions API** (`gemini-decision-2`) requires `v1beta` (`client.decisions.create` / `ai.decisions.create`); use it for closed-ended yes/no, choice, and rubric scoring instead of `response_format` (`noul` spans `[0, 1]`, `score` `confidence` measures clustering around `score`, and `resolution="ultra_high"` is image-only).
 - **Interactive world simulation (`models/genie-4`)**: Requires `v1beta`, a Paid tier API key, and SDKs >= 3.5.0 (`interactions.connect()` over WebRTC in browsers or WebSocket in Python/Node.js; always call `complete()` to end billing). Use the **`google-gemini/genie-4-live-world`** skill.
-- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K` default, `2K`, `4K`, `8K`; no `512`). `thinking_level` supports `"minimal"`, `"medium"` (default), and `"high"` (`"low"` returns `400 INVALID_ARGUMENT`; `"svg_layering"` uses `"medium"` or `"high"`). Omit `max_output_tokens` (unsupported on Nano Banana models). Core `1K`/`2K`/`4K` generation and editing work on default `v1`, while `response_format.background`, `mime_type="image/png"`, `image_size="8K"`, `generation_config.image_config.task` (`"upscale"` / `"svg_layering"`), and hard-mask `image_metadata` annotations require `v1beta` and SDKs >= 3.8.0. Set client timeouts >= `300_000` ms (`300s`) for `4K`/`8K`, layered SVG, or multi-layer decomposition.
+- **Audio transcription (`gemini-transcribe-1`)**: Requires `v1beta`. Up to 8h per request (`background=True` + poll for 1–8h; chunk ≤15m only with speaker diarization), 93 languages, up to 1,000 `custom_vocabulary` terms, smart/`source_text` voice editing (≤64 KiB), word timestamps (≤8h), and diarization (≤8 speakers, `spk:0`, ≤15m). See `references/migration.md` and `transcribe.md`.
+- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K`/`2K`/`4K`/`8K`; no `512`). `thinking_level`: `"minimal"`, `"medium"` (default), `"high"` (`"low"` fails `400`; `"svg_layering"` uses `"medium"`/`"high"`). Omit `max_output_tokens`. `background`, `mime_type="image/png"`, `image_size="8K"`, `image_config.task`, and hard-mask `image_metadata` require `v1beta` + SDKs >= 3.8.0. Set timeout >= `300_000` ms for `4K`/`8K`/SVG/layers.
+- **Music generation & editing (`lyria-4`)**: Requires `v1beta` (SDKs >= 3.0.0 default to `v1`, which returns 404). Paid tier only ($0.10/song), 48 kHz stereo MP3 default or WAV (`response_format={"type": "audio", "mime_type": "audio/wav"}`), ~45s–5 min, timeout >= `300_000` ms. Accepts text + one purely instrumental WAV/MP3 reference (≥3s, ≤5 min; vocal uploads fail `PROHIBITED_CONTENT`). Chain multi-turn edits, localized inpainting, outpainting, and single-stem edits via `previous_interaction_id` (`store=True`) or `Part.thought_signature` (`generateContent`); outputs embed SynthID + C2PA. No image inputs (use `lyria-3.5` / `lyria-3-clip-preview`), `system_instruction`, `thinking_config`, tools, Batch/Flex/Priority, caching, or Live API. See `music-generation.md` and `models/lyria-4.md`.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
-- **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-4-argon`, `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`) must be replaced, see `references/migration.md`.
+- **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-4-argon`, `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`) must be replaced, see `references/migration.md` (for retired non-drop-in `lyria-realtime-exp`, see the Lyria 4 migration bullet below).
 - **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
+- **Migrating to Gemini Transcribe 1 (`gemini-transcribe-1`)**: Read `references/migration.md` for upgrading from `gemini-3.5-transcribe`, the `mode` schema, `word_info` UTF-8 byte offsets, `generateContent` multi-part joining, and audio MIME rules.
 - **Migrating to Gemini 3.8 TTS (`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`)**: Read `references/migration.md` for breaking changes from `gemini-3.1-flash-tts-preview` (`speech_metadata` annotations, inline vocal tags, default WAV `audio/wav` unary output vs `audio/l16` streaming output, and Voice Design personas).
 - **Migrating to Nano Banana 3 (`gemini-nano-banana-3`)**: Read `references/migration.md` for upgrading from older Nano Banana / Imagen models (`gemini-nano-banana-2.1` remains active with no shutdown date), `v1beta` opt-in rules for new image fields, `thinking_level` constraints, and omitting `max_output_tokens`.
+- **Migrating to Lyria 4 (`lyria-4`)**: Read `references/migration.md` for upgrading from `lyria-3.5`, `lyria-3-pro-preview`, or retired `lyria-realtime-exp` (Live Music API shut down December 15, 2026), WAV output, instrumental-only audio references, and multi-turn editing rules.
 - **Migrating to Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`)**: Read `references/migration.md` for upgrading from `gemini-omni-1.1-flash` (`3s`–`15s` durations, `3s`–`10s` two-frame keyframe and per-turn extension cap up to `30s` total, natural-language media binding without deprecated `<FIRST_FRAME>` / `<IMAGE_REF_*>` tags, and reference media rules: up to 6 reference images across generation, editing, and extension including `15s` clips, while only reference videos are restricted to new video generation with max 1 reference video on `11s`–`15s` clips and up to 3 on `3s`–`10s` clips).
 - **Migrating to Genie 4 (`models/genie-4`)**: Read `references/migration.md` and the `genie-4-live-world` skill for upgrading raw WebRTC/WebSocket world-model prototypes to `interactions.create` + `auth_tokens` / `authTokens` + `interactions.connect()`.
+- **Migrating to Gemini Decision 2 (`gemini-decision-2`)**: Read `references/migration.md` when upgrading from `gemini-decision-1` — not a drop-in swap for thresholded logic (`noul` expands from `[0.01, 0.99]` to `[0, 1]`, `score` `confidence` switches to clustering around `score`, thresholds must be recalibrated, and `ultra_high` media resolution is image-only).
 
 ## Quick Start
 
@@ -336,7 +344,7 @@ For streaming with tools, thinking, agents, and image generation see the full [S
 
 ## Decisions API
 
-Evaluates 1 to 1,000 independent questions (`noul` yes/no, `choice` single-select, `score` ordered rubric) over shared input (text, image, audio, video, PDF) in one pass with `gemini-decision-1`, returning calibrated probabilities, `confidence`, and 0 output tokens. Fetch the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) and [Gemini Decision 1 model page](https://aistudio.google.com/docs/models/gemini-decision-1.md) before writing code.
+Evaluates 1 to 1,000 independent questions (`noul` yes/no, `choice` single-select, `score` ordered rubric) over shared input (text, image, audio, video, PDF) in one pass with `gemini-decision-2`, returning calibrated probabilities, `confidence`, and 0 output tokens. Fetch the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) and [Gemini Decision 2 model page](https://aistudio.google.com/docs/models/gemini-decision-2.md) before writing code.
 
 ### Python
 ```python
@@ -345,7 +353,7 @@ from google import genai
 client = genai.Client(http_options={"api_version": "v1beta"})
 
 result = client.decisions.create(
-    model="gemini-decision-1",
+    model="gemini-decision-2",
     input="The blue mug I ordered on Monday arrived cracked on Wednesday.",
     questions={
         "is_damaged": {
@@ -366,7 +374,7 @@ import { GoogleGenAI } from "@google/genai";
 const ai = new GoogleGenAI({ apiVersion: "v1beta" });
 
 const result = await ai.decisions.create({
-    model: "gemini-decision-1",
+    model: "gemini-decision-2",
     input: "The blue mug I ordered on Monday arrived cracked on Wednesday.",
     questions: {
         is_damaged: {
@@ -382,7 +390,9 @@ if (answer?.type === "noul") {
 }
 ```
 
-See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) for `choice` (`criteria` map) and `score` (`criteria` array) schemas, multimodal input blocks, REST (`POST /v1beta/decisions`), and calibration rules.
+Key Gemini Decision 2 rules: `noul` spans the full `[0, 1]` range (do not assert `[0.01, 0.99]` bounds from `gemini-decision-1`), `score` `confidence` measures how tightly probability mass clusters around `score` (read `max(answer.probabilities.values())` / `Math.max(...Object.values(answer.probabilities))` if you need top-level probability), recalibrate thresholds when upgrading from `gemini-decision-1`, and pass `resolution: "ultra_high"` on images only (`low`, `medium`, or `high` for video and PDFs).
+
+See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) for `choice` (`criteria` map) and `score` (`criteria` array) schemas, multimodal input blocks, REST (`POST /v1beta/decisions`), and [calibration & migration rules](https://aistudio.google.com/docs/decisions-api.md) (see `#calibration-migration`).
 
 ## Image Generation & Editing (Nano Banana 3)
 
@@ -513,6 +523,120 @@ for (const step of svgResp.steps ?? []) {
 
 Fetch the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), and [Image Understanding guide](https://aistudio.google.com/docs/image-understanding.md) before writing production image code.
 
+## Audio Transcription (Gemini Transcribe 1)
+
+Use `gemini-transcribe-1` with `v1beta` (`1,048,576` input / `262,144` output tokens, up to **8 hours** per request; drop-in upgrade from `gemini-3.5-transcribe`). For 1–8h recordings on Interactions, pass `background=True` and poll until `completed`; chunk ≤15m only when diarization is enabled.
+
+### Python
+```python
+from google import genai
+
+client = genai.Client(http_options={"api_version": "v1beta"})
+audio_file = client.files.upload(file="meeting.mp3")
+
+interaction = client.interactions.create(
+    model="gemini-transcribe-1",
+    input=[{"type": "audio", "uri": audio_file.uri, "mime_type": audio_file.mime_type}],
+    generation_config={
+        "transcription_config": {
+            "mode": {"type": "verbatim", "timestamp_granularities": ["word"], "diarization_mode": "speaker"},
+            "custom_vocabulary": ["Gemini", "BigQuery"],
+            "language_codes": ["en-US"],  # Optional BCP-47 hints; omit for auto-detect (93 languages)
+        }
+    },
+)
+print(interaction.output_text)
+```
+
+### JavaScript/TypeScript
+```typescript
+import { GoogleGenAI } from "@google/genai";
+
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } });
+const audioFile = await ai.files.upload({ file: "meeting.mp3", config: { mimeType: "audio/mp3" } });
+
+const interaction = await ai.interactions.create({
+    model: "gemini-transcribe-1",
+    input: [{ type: "audio", uri: audioFile.uri, mime_type: audioFile.mimeType }],
+    generation_config: {
+        transcription_config: {
+            mode: { type: "verbatim", timestamp_granularities: ["word"], diarization_mode: "speaker" },
+            custom_vocabulary: ["Gemini", "BigQuery"],
+        },
+    },
+});
+console.log(interaction.output_text);
+```
+
+Key gotchas (full checklist and `generateContent` part-joining snippets in `references/migration.md`):
+- **Interactions `mode` schema**: Use `"smart"`, `{"type": "smart", "source_text": "..."}` (≤64 KiB; incompatible with timestamps/diarization), or `{"type": "verbatim", "timestamp_granularities": ["word"], "diarization_mode": "speaker"}` (not deprecated top-level fields).
+- **`word_info` offsets & MIME types**: `start_index`/`end_index` are **UTF-8 byte offsets** into `content.text`. Wrap G.711 A-law/μ-law in WAV (`audio/wav`); raw `audio/alaw`/`audio/mulaw` fail HTTP 400 (`audio/l16` requires `;rate=<Hz>` on Interactions).
+- **`generateContent` responses**: Multi-speaker/code-switched output spans multiple parts without trailing whitespace — join `part.audio_transcription.text` with `" "` and default to `""` if `SMART` clears all text.
+
+See [Audio Transcription](https://aistudio.google.com/docs/transcribe.md) and [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1.md).
+
+## Music Generation & Editing (Lyria 4)
+
+Use `lyria-4` with `v1beta` (paid tier only, $0.10/song; `1,048,576` input / `65,536` output tokens) to generate 48 kHz stereo full-length songs (~45s to 5 min) with a labeled song plan and lyrics, condition or arrange purely instrumental WAV/MP3 references, and iteratively edit tracks across turns via `previous_interaction_id` (Interactions API with `store=True`) or `Part.thought_signature` (`generateContent`). Set `api_version="v1beta"` and a generous client timeout (e.g. `300_000` ms).
+
+### Python
+```python
+import base64
+from google import genai
+
+client = genai.Client(http_options={"api_version": "v1beta", "timeout": 300_000})
+
+turn1 = client.interactions.create(
+    model="lyria-4",
+    input="Create a 90-second nostalgic synthwave pop track at 112 BPM in A minor with analog arpeggios, 80s drums, and female vocals.",
+    # Optional WAV: response_format={"type": "audio", "mime_type": "audio/wav"},
+)
+print(turn1.output_text)  # Labeled song plan and lyrics
+
+# Turn 2: Multi-turn localized inpainting, outpainting, lyric edits, or single-stem edits
+turn2 = client.interactions.create(
+    model="lyria-4",
+    previous_interaction_id=turn1.id,
+    input="Between 0:40 and 0:55, replace the synth lead with an electric guitar solo while keeping the rest identical.",
+)
+if turn2.output_audio and turn2.output_audio.data:
+    ext = "wav" if turn2.output_audio.mime_type == "audio/wav" else "mp3"
+    with open(f"song.{ext}", "wb") as f:
+        f.write(base64.b64decode(turn2.output_audio.data))
+```
+
+### JavaScript/TypeScript
+```typescript
+import { writeFileSync } from "node:fs";
+import { GoogleGenAI } from "@google/genai";
+
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta", timeout: 300_000 } });
+
+const turn1 = await ai.interactions.create({
+    model: "lyria-4",
+    input: "Create a 90-second nostalgic synthwave pop track at 112 BPM in A minor with analog arpeggios, 80s drums, and female vocals.",
+    // Optional WAV: response_format: { type: "audio", mime_type: "audio/wav" },
+});
+console.log(turn1.output_text);
+
+// Turn 2: Multi-turn localized inpainting, outpainting, lyric edits, or single-stem edits
+const turn2 = await ai.interactions.create({
+    model: "lyria-4",
+    previous_interaction_id: turn1.id,
+    input: "Between 0:40 and 0:55, replace the synth lead with an electric guitar solo while keeping the rest identical.",
+});
+if (turn2.output_audio?.data) {
+    const ext = turn2.output_audio.mime_type === "audio/wav" ? "wav" : "mp3";
+    writeFileSync(`song.${ext}`, Buffer.from(turn2.output_audio.data, "base64"));
+}
+```
+
+Key gotchas (full migration checklist in `references/migration.md`):
+- **Instrumental audio refs only**: One WAV/MP3 clip (`>= 3s`, ≤5 min upload, ~30s style window); singing/speech/humming uploads fail `PROHIBITED_CONTENT` — edit vocal tracks via `previous_interaction_id`. Single-stem edits handle one stem per call (up to ~5 min / 307s total).
+- **Routing & constraints**: No image inputs (`400`; use `lyria-3.5` for image-to-music or `lyria-3-clip-preview` for 30s clips). `stream=True` buffers until completion, `usage_metadata` reports `0` output tokens, and `lyria-realtime-exp` (Live Music API) shut down Dec 15, 2026 with no drop-in streaming replacement.
+
+See [Music Generation & Editing](https://aistudio.google.com/docs/music-generation.md), [Lyria 4](https://aistudio.google.com/docs/models/lyria-4.md), and [Lyria Prompt Guide](https://aistudio.google.com/docs/lyria-prompt-guide.md).
+
 ## Documentation Lookup & Pages
 
 ### When MCP is Installed (Preferred)
@@ -554,6 +678,7 @@ For Gemini API documentation, refer to `https://aistudio.google.com/llms.txt` fo
 **Generation & Output:**
 - [Structured Output](https://aistudio.google.com/docs/structured-output.md)
 - [Decisions API](https://aistudio.google.com/docs/decisions-api.md)
+- [Gemini Decision 2 Model](https://aistudio.google.com/docs/models/gemini-decision-2.md)
 - [Gemini Decision 1 Model](https://aistudio.google.com/docs/models/gemini-decision-1.md)
 - [Thinking](https://aistudio.google.com/docs/thinking.md)
 - [Thought Signatures](https://aistudio.google.com/docs/thought-signatures.md)
@@ -568,12 +693,15 @@ For Gemini API documentation, refer to `https://aistudio.google.com/llms.txt` fo
 - [Voice Design](https://aistudio.google.com/docs/voice-design.md)
 - [Voice Replication](https://aistudio.google.com/docs/voice-replication.md)
 - [Voice Remixing](https://aistudio.google.com/docs/voice-remixing.md)
-- [Music Generation](https://aistudio.google.com/docs/music-generation.md)
+- [Music Generation & Editing](https://aistudio.google.com/docs/music-generation.md)
+- [Lyria 4 Model](https://aistudio.google.com/docs/models/lyria-4.md)
+- [Lyria Prompt Guide](https://aistudio.google.com/docs/lyria-prompt-guide.md)
 - [Embeddings](https://aistudio.google.com/docs/embeddings.md)
 
 **Multimodal Understanding:**
 - [Audio](https://aistudio.google.com/docs/audio.md)
 - [Audio Transcription](https://aistudio.google.com/docs/transcribe.md)
+- [Gemini Transcribe 1 Model](https://aistudio.google.com/docs/models/gemini-transcribe-1.md)
 - [Video Understanding](https://aistudio.google.com/docs/video-understanding.md)
 - [Document Processing](https://aistudio.google.com/docs/document-processing.md)
 
@@ -664,4 +792,4 @@ For real-time interactive 3D/video world generation and simulation with **Genie 
 
 ## Gemini Live API
 
-For real-time, bidirectional audio/video/text streaming with the Gemini Live API (`gemini-4-live`, `gemini-4-live-translate`, and `gemini-3.5-transcribe-live`), install the **`google-gemini/gemini-live-api-dev`** skill. It covers WebSocket streaming, Proactive Video, mid-session context updates, voice activity detection, background reasoning, asynchronous function calling, session management, ephemeral tokens, and more.
+For real-time, bidirectional audio/video/text streaming with the Gemini Live API (`gemini-4-live`, `gemini-4-live-translate`, and `gemini-transcribe-live-1`), install the **`google-gemini/gemini-live-api-dev`** skill. It covers WebSocket streaming, Proactive Video, mid-session context updates, voice activity detection, background reasoning, asynchronous function calling, session management, ephemeral tokens, and more.
