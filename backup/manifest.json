@@ -1,22 +1,17 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T05:58:32.047Z",
+  "updatedAt": "2026-12-23T00:42:54.058Z",
   "sourceHost": "liningdeMac-mini.local",
   "sourcePlatform": "darwin",
-  "fileCount": 62,
+  "fileCount": 61,
   "executableFiles": [
-    "local-bin/ensure-zh-title-hook.py",
-    "local-bin/set-conversation-title",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/upload_file.py",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/generate_video.py",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/inspect_video.py",
     "plugins/gemini-api/skills/gemini-omni-flash-api/scripts/video/prep_video.py",
     "plugins/teambition-plan-hub/bin/start-server.sh"
   ],
-  "localBinFiles": [
-    "ensure-zh-title-hook.py",
-    "set-conversation-title"
-  ],
+  "localBinFiles": [],
   "pluginDeps": [
     {
       "name": "teambition-plan-hub",

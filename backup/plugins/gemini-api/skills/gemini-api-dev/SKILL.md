@@ -14,7 +14,8 @@ description: Use this skill when writing code that calls the Gemini API for text
 
 - `gemini-4-carbon`: 1M tokens, strongest frontier reasoning model for sustained agentic coding, multimodal knowledge work, scientific proofs, and security auditing
 - `gemini-4-neon`: 1M tokens, frontier-level intelligence with fast end-to-end task completion
-- `gemini-4-hydrogen`: 1M tokens, fast, balanced performance for agentic and multimodal tasks
+- `gemini-helium`: 1M tokens, fast, token-efficient default for everyday chat, coding, and agentic workflows
+- `gemini-4-hydrogen`: 1M tokens, previous fast general-purpose model (prefer `gemini-helium` for new workloads)
 - `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution
 - `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks
 - `gemini-transcribe-1`: dedicated speech-to-text (`v1beta`, up to 8h per request, 1M / 262k tokens) with smart/voice-editing and verbatim modes, 93 languages, custom vocabulary (up to 1,000 terms), word timestamps (up to 8h), and speaker diarization (up to 8 speakers, ≤15 min)
@@ -38,7 +39,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 
 > [!WARNING]
 > Models like `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` are **legacy and deprecated**. Never use them.
-> **If a user asks for a deprecated model, use `gemini-4-hydrogen` instead and note the substitution.**
+> **If a user asks for a deprecated model, use `gemini-helium` instead and note the substitution.**
 
 ### Current Agents
 
@@ -53,7 +54,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`
 
 > [!NOTE]
-> SDK versions >= 3.0.0 default to the stable `v1` API (`Interactions API` is stable on `v1`). For `v1beta`-only surfaces — Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, >= 3.2.0), Audio Transcription (`gemini-transcribe-1`), Music Generation (`lyria-4`, `lyria-3.5`, `lyria-3-clip-preview`), Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `models/genie-4`, >= 3.5.0), and Nano Banana 3 `v1beta` image fields (`response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0) — opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })` (or `{ apiVersion: "v1beta" }`) in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
+> SDK versions >= 3.0.0 default to the stable `v1` API (`Interactions API` is stable on `v1`). For `v1beta`-only surfaces — Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, >= 3.2.0), Audio Transcription (`gemini-transcribe-1`), Music Generation (`lyria-4`, `lyria-3.5`, `lyria-3-clip-preview`), Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `gemini-live-1` and `gemini-live-duplex-1` on >= 3.7.0 / typed schemas >= 3.11.0, and `models/genie-4` on >= 3.5.0; plus `BidiGenerateContent`), and Nano Banana 3 `v1beta` image fields (`response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0) — opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })` (or `{ apiVersion: "v1beta" }`) in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
 > SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.
 > Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.
 
@@ -71,7 +72,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **Music generation & editing (`lyria-4`)**: Requires `v1beta` (SDKs >= 3.0.0 default to `v1`, which returns 404). Paid tier only ($0.10/song), 48 kHz stereo MP3 default or WAV (`response_format={"type": "audio", "mime_type": "audio/wav"}`), ~45s–5 min, timeout >= `300_000` ms. Accepts text + one purely instrumental WAV/MP3 reference (≥3s, ≤5 min; vocal uploads fail `PROHIBITED_CONTENT`). Chain multi-turn edits, localized inpainting, outpainting, and single-stem edits via `previous_interaction_id` (`store=True`) or `Part.thought_signature` (`generateContent`); outputs embed SynthID + C2PA. No image inputs (use `lyria-3.5` / `lyria-3-clip-preview`), `system_instruction`, `thinking_config`, tools, Batch/Flex/Priority, caching, or Live API. See `music-generation.md` and `models/lyria-4.md`.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
 - **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-4-argon`, `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`) must be replaced, see `references/migration.md` (for retired non-drop-in `lyria-realtime-exp`, see the Lyria 4 migration bullet below).
-- **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
+- **Migrating to Gemini Helium, Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
 - **Migrating to Gemini Transcribe 1 (`gemini-transcribe-1`)**: Read `references/migration.md` for upgrading from `gemini-3.5-transcribe`, the `mode` schema, `word_info` UTF-8 byte offsets, `generateContent` multi-part joining, and audio MIME rules.
 - **Migrating to Gemini 3.8 TTS (`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`)**: Read `references/migration.md` for breaking changes from `gemini-3.1-flash-tts-preview` (`speech_metadata` annotations, inline vocal tags, default WAV `audio/wav` unary output vs `audio/l16` streaming output, and Voice Design personas).
 - **Migrating to Nano Banana 3 (`gemini-nano-banana-3`)**: Read `references/migration.md` for upgrading from older Nano Banana / Imagen models (`gemini-nano-banana-2.1` remains active with no shutdown date), `v1beta` opt-in rules for new image fields, `thinking_level` constraints, and omitting `max_output_tokens`.
@@ -89,7 +90,7 @@ from google import genai
 client = genai.Client()
 
 interaction = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Tell me a short joke about programming."
 )
 print(interaction.output_text)
@@ -102,7 +103,7 @@ import { GoogleGenAI } from "@google/genai";
 const client = new GoogleGenAI({});
 
 const interaction = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Tell me a short joke about programming.",
 });
 console.log(interaction.output_text);
@@ -123,12 +124,12 @@ The SDK provides convenience properties on the `Interaction` response object to 
 ### Python
 ```python
 interaction1 = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Hi, my name is Phil."
 )
 # Second turn — server remembers context
 interaction2 = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="What is my name?",
     previous_interaction_id=interaction1.id
 )
@@ -138,11 +139,11 @@ print(interaction2.output_text)
 ### JavaScript/TypeScript
 ```typescript
 const interaction1 = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Hi, my name is Phil.",
 });
 const interaction2 = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "What is my name?",
     previous_interaction_id: interaction1.id,
 });
@@ -311,7 +312,7 @@ Set `stream=True` to receive incremental server-sent events. Each stream follows
 ### Python
 ```python
 for event in client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Explain quantum entanglement in simple terms.",
     stream=True,
 ):
@@ -325,7 +326,7 @@ for event in client.interactions.create(
 ### JavaScript/TypeScript
 ```typescript
 const stream = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Explain quantum entanglement in simple terms.",
     stream: true,
 });
@@ -724,6 +725,8 @@ For Gemini API documentation, refer to `https://aistudio.google.com/llms.txt` fo
 
 **Advanced Features:**
 - [Latest Gemini Models](https://aistudio.google.com/docs/latest-model.md)
+- [What's New in Gemini Helium](https://aistudio.google.com/docs/whats-new-gemini-helium.md)
+- [Gemini Helium Model](https://aistudio.google.com/docs/models/gemini-helium.md)
 - [What's New in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md)
 - [What's New in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md)
 - [What's New in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md)
@@ -792,4 +795,4 @@ For real-time interactive 3D/video world generation and simulation with **Genie 
 
 ## Gemini Live API
 
-For real-time, bidirectional audio/video/text streaming with the Gemini Live API (`gemini-4-live`, `gemini-4-live-translate`, and `gemini-transcribe-live-1`), install the **`google-gemini/gemini-live-api-dev`** skill. It covers WebSocket streaming, Proactive Video, mid-session context updates, voice activity detection, background reasoning, asynchronous function calling, session management, ephemeral tokens, and more.
+For real-time, bidirectional audio/video/text streaming with **Gemini Live 1** (`gemini-live-1`, recommended production default), **Gemini Live Duplex 1** (`gemini-live-duplex-1`, full-duplex AV), `gemini-4-live` (for `BidiGenerateContent` history seeding or existing integrations), `gemini-4-live-translate`, and `gemini-transcribe-live-1` over the **Live Interactions API** (`v1beta` WebRTC and WebSocket) or `BidiGenerateContent` (WebSocket), install the **`google-gemini/gemini-live-api-dev`** skill. It covers WebRTC media tracks and DataChannel events, interaction-scoped ephemeral auth tokens, `mode: "immediate"` text barge-in, WebSocket streaming, default voice `Fola`, voice activity detection, background reasoning, asynchronous function calling, reconnection, live translation, and live transcription.
